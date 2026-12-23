@@ -28,10 +28,7 @@ interface PosDraft {
   customerNic: string;
   paymentMethod: PaymentMethod;
   specialNotes: string;
-  defaultWarranty: string;
   includeBillTerms: boolean;
-  includeItemWarranty: boolean;
-  setIncludeItemWarranty: (value: boolean) => void;
   setIncludeBillTerms: (value: boolean) => void;
   pendingExchanges: ExchangePayload[];
   setCartItems: (u: SetArg<CartItem[]>) => void;
@@ -40,7 +37,6 @@ interface PosDraft {
   setCustomerNic: (u: SetArg<string>) => void;
   setPaymentMethod: (u: SetArg<PaymentMethod>) => void;
   setSpecialNotes: (u: SetArg<string>) => void;
-  setDefaultWarranty: (u: SetArg<string>) => void;
   setPendingExchanges: (u: SetArg<ExchangePayload[]>) => void;
   resetDraft: () => void;
 }
@@ -58,10 +54,7 @@ export const usePosDraft = create<PosDraft>((set) => ({
   customerNic: '',
   paymentMethod: 'cash',
   specialNotes: '',
-  defaultWarranty: '',
   includeBillTerms: false,
-  includeItemWarranty: false,
-  setIncludeItemWarranty: (includeItemWarranty) => set({ includeItemWarranty }),
   setIncludeBillTerms: (includeBillTerms) => set({ includeBillTerms }),
   pendingExchanges: [],
   setCartItems: (u) => set((s) => ({ cartItems: apply(s.cartItems, u) })),
@@ -70,10 +63,9 @@ export const usePosDraft = create<PosDraft>((set) => ({
   setCustomerNic: (u) => set((s) => ({ customerNic: apply(s.customerNic, u) })),
   setPaymentMethod: (u) => set((s) => ({ paymentMethod: apply(s.paymentMethod, u) })),
   setSpecialNotes: (u) => set((s) => ({ specialNotes: apply(s.specialNotes, u) })),
-  setDefaultWarranty: (u) => set((s) => ({ defaultWarranty: apply(s.defaultWarranty, u) })),
   setPendingExchanges: (u) => set((s) => ({ pendingExchanges: apply(s.pendingExchanges, u) })),
   resetDraft: () => set({
     cartItems: [], customerWhatsapp: '', customerName: '', customerNic: '',
-    paymentMethod: 'cash', specialNotes: '', defaultWarranty: '', includeBillTerms: false, includeItemWarranty: false, pendingExchanges: [],
+    paymentMethod: 'cash', specialNotes: '', includeBillTerms: false, pendingExchanges: [],
   }),
 }));

@@ -17,7 +17,53 @@ import type { PhoneUnit, Accessory, SaleItem, SaleRecord } from '@/types';
 import ExchangeModal, { type ExchangePayload } from '@/components/ExchangeModal';
 import RepairModal, { type RepairPayload } from '@/components/RepairModal';
 import { useAuth } from '@/contexts/AuthContext';
-import { usePosDraft } from '@/lib/posDraft';
+import { usePosDraft, type CartItem } from '@/lib/posDraft';
+
+const ITEM_WARRANTY_PRESETS = [
+  '14 Days Checking Warranty',
+  ...WARRANTY_PRESETS.filter(preset => preset !== '14 Days Checking Warranty' && preset !== 'No Warranty'),
+];
+
+function CartItemWarranty({ item, onChange }: {
+  item: CartItem;
+  onChange: (warranty: string) => void;
+}) {
+  const warranty = item.warranty ?? '';
+  const isPreset = ITEM_WARRANTY_PRESETS.some(preset => preset === warranty);
+  const [custom, setCustom] = useState(!!warranty && !isPreset);
+  const itemName = item.type === 'phone'
+    ? (item.itemRef as PhoneUnit).model
+    : item.type === 'accessory'
+      ? (item.itemRef as Accessory).name
+      : item.repairDescription || 'Repair';
+
+  return (
+    <div className="col-span-2 space-y-2 border-t border-[var(--line)]/50 pt-2">
+      <div className="flex items-center gap-2">
+        <span className="shrink-0 text-[9px] font-medium text-[var(--subtle)]">Warranty</span>
+        <Select value={custom ? 'custom' : warranty || 'none'} onValueChange={value => {
+          setCustom(value === 'custom');
+          onChange(value === 'none' || value === 'custom' ? '' : value);
+        }}>
+          <SelectTrigger aria-label={`Warranty for ${itemName}`} size="sm"
+            className="min-w-0 flex-1 bg-[var(--bg-app)] border-[var(--line)] text-[11px]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="none">No warranty</SelectItem>
+            {ITEM_WARRANTY_PRESETS.map(preset => <SelectItem key={preset} value={preset}>{preset}</SelectItem>)}
+            <SelectItem value="custom">Custom warranty</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      {custom && (
+        <Input aria-label={`Custom warranty for ${itemName}`} value={warranty}
+          placeholder="Enter warranty details" onChange={e => onChange(e.target.value)}
+          className="h-8 bg-[var(--bg-app)] border-[var(--line)] text-xs" />
+      )}
+    </div>
+  );
+}
 
 export default function POS() {
  const isMobile = useMobile();
@@ -40,13 +86,9 @@ export default function POS() {
  const setPaymentMethod = usePosDraft(s => s.setPaymentMethod);
  const specialNotes = usePosDraft(s => s.specialNotes);
  const setSpecialNotes = usePosDraft(s => s.setSpecialNotes);
- const defaultWarranty = usePosDraft(s => s.defaultWarranty);
- const setDefaultWarranty = usePosDraft(s => s.setDefaultWarranty);
  const includeBillTerms = usePosDraft(s => s.includeBillTerms);
  const setIncludeBillTerms = usePosDraft(s => s.setIncludeBillTerms);
- const includeItemWarranty = usePosDraft(s => s.includeItemWarranty);
- const setIncludeItemWarranty = usePosDraft(s => s.setIncludeItemWarranty);
- const [billOptions, setBillOptions] = useState({ terms: false, warranty: false, text: '' });
+ const [draftBillTerms, setDraftBillTerms] = useState(false);
  const pendingExchanges = usePosDraft(s => s.pendingExchanges);
  const setPendingExchanges = usePosDraft(s => s.setPendingExchanges);
  const resetDraft = usePosDraft(s => s.resetDraft);
@@ -253,7 +295,7 @@ export default function POS() {
  const saleItems: SaleItem[] = cartItems.map(c => {
  const p = parseInt(c.finalPrice) || 0;
  const d = parseInt(c.discount) || 0;
- const itemWarranty = includeItemWarranty ? (c.warranty ?? defaultWarranty).trim() || undefined : undefined;
+ const itemWarranty = c.warranty?.trim() || undefined;
  if (c.type === 'phone') {
  const phone = c.itemRef as PhoneUnit;
  return {
@@ -451,7 +493,7 @@ _Please keep this message as your digital receipt._`;
       console.error("Receipt generation failed:", err);
       toast.error("Receipt generation failed, but the sale was saved successfully.");
     }
-  }, [cartItems, customerWhatsapp, customerName, customerNic, paymentMethod, specialNotes, defaultWarranty, includeBillTerms, includeItemWarranty, netAmount, totalDiscount, pendingExchanges, tradeInTotal, isMobile, resetDraft]);
+  }, [cartItems, customerWhatsapp, customerName, customerNic, paymentMethod, specialNotes, includeBillTerms, netAmount, totalDiscount, pendingExchanges, tradeInTotal, isMobile, resetDraft]);
 
  // Save a quotation from the current cart (no sale, no stock change) + share via WhatsApp/PDF.
  const handleGenerateQuotation = useCallback(async () => {
@@ -468,7 +510,7 @@ _Please keep this message as your digital receipt._`;
  const quoteItems: SaleItem[] = cartItems.map(c => {
  const p = parseInt(c.finalPrice) || 0;
  const d = parseInt(c.discount) || 0;
- const itemWarranty = includeItemWarranty ? (c.warranty ?? defaultWarranty).trim() || undefined : undefined;
+ const itemWarranty = c.warranty?.trim() || undefined;
  if (c.type === 'phone') {
  const phone = c.itemRef as PhoneUnit;
  return {
@@ -577,7 +619,7 @@ _This is a quotation, not a receipt. Prices valid until ${validUntil}._
  waWin?.close();
  console.error('Quotation receipt failed:', err);
  }
- }, [cartItems, customerWhatsapp, customerName, customerNic, specialNotes, defaultWarranty, includeBillTerms, includeItemWarranty, netAmount, totalDiscount, isMobile]);
+ }, [cartItems, customerWhatsapp, customerName, customerNic, specialNotes, includeBillTerms, netAmount, totalDiscount, isMobile]);
 
  useEffect(() => {
  if (!billGenerated) return;
@@ -599,7 +641,7 @@ _This is a quotation, not a receipt. Prices valid until ${validUntil}._
 
  const receiptOptions = (
   <Dialog onOpenChange={(open) => {
-    if (open) setBillOptions({ terms: includeBillTerms, warranty: includeItemWarranty, text: defaultWarranty });
+    if (open) setDraftBillTerms(includeBillTerms);
   }}>
     <DialogTrigger asChild>
       <Button type="button" variant="outline" className="w-full" disabled={cartItems.length === 0}>
@@ -610,48 +652,23 @@ _This is a quotation, not a receipt. Prices valid until ${validUntil}._
     <DialogContent className="max-h-[90vh] overflow-y-auto bg-[var(--paper)] text-[var(--ink)]">
       <DialogHeader>
         <DialogTitle>Terms & Conditions</DialogTitle>
-        <DialogDescription>Choose what to print on this bill.</DialogDescription>
+        <DialogDescription>Choose whether to print the shop’s Terms & Conditions at the bottom of this bill. Item warranties are selected on the cart.</DialogDescription>
       </DialogHeader>
       <div className="space-y-2">
         <Label className="flex items-center gap-2">
-          <Checkbox checked={billOptions.terms}
-            onCheckedChange={value => setBillOptions(prev => ({ ...prev, terms: value === true }))} />
+          <Checkbox checked={draftBillTerms}
+            onCheckedChange={value => setDraftBillTerms(value === true)} />
           Include Terms & Conditions at the bottom
         </Label>
         <div className="space-y-1 rounded-md border p-3 text-xs text-[var(--subtle)]">
           {BILL_TERMS.map(term => <p key={term}>{term}</p>)}
         </div>
       </div>
-      <div className="space-y-2">
-        <Label className="flex items-center gap-2">
-          <Checkbox checked={billOptions.warranty}
-            onCheckedChange={value => setBillOptions(prev => ({ ...prev, warranty: value === true }))} />
-          Include item warranty text
-        </Label>
-        {billOptions.warranty && (
-          <>
-            <Select
-              value={WARRANTY_PRESETS.find(preset => preset === billOptions.text) ?? ''}
-              onValueChange={value => setBillOptions(prev => ({ ...prev, text: value === 'custom' ? '' : value }))}
-            >
-              <SelectTrigger><SelectValue placeholder="Choose a warranty preset" /></SelectTrigger>
-              <SelectContent>
-                {WARRANTY_PRESETS.map(preset => <SelectItem key={preset} value={preset}>{preset}</SelectItem>)}
-                <SelectItem value="custom">Custom warranty</SelectItem>
-              </SelectContent>
-            </Select>
-            <Input aria-label="Warranty text" value={billOptions.text} placeholder="Warranty text (optional)"
-              onChange={e => setBillOptions(prev => ({ ...prev, text: e.target.value }))} />
-          </>
-        )}
-      </div>
       <div className="flex justify-end gap-2">
         <DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose>
         <DialogClose asChild>
           <Button type="button" onClick={() => {
-            setIncludeBillTerms(billOptions.terms);
-            setIncludeItemWarranty(billOptions.warranty);
-            setDefaultWarranty(billOptions.text);
+            setIncludeBillTerms(draftBillTerms);
           }}>Save bill options</Button>
         </DialogClose>
       </div>
@@ -772,16 +789,7 @@ _This is a quotation, not a receipt. Prices valid until ${validUntil}._
   className="w-full h-8 px-2 bg-[var(--bg-app)] border border-[var(--line)] rounded-xl text-[10px] font-bold text-[var(--danger)] focus:outline-none focus:border-[var(--brand)]"
   />
   </div>
-  {includeItemWarranty && (<div className="col-span-2 pt-2 border-t border-[var(--line)]/50 flex items-center justify-between gap-2">
-    <span className="text-[8px] font-bold text-[var(--subtle)] uppercase shrink-0">Warranty</span>
-    <input
-      type="text"
-      value={item.warranty ?? defaultWarranty ?? ''}
-      onChange={(e) => updateCartItem(item.cartId, 'warranty', e.target.value)}
-      placeholder="e.g. 1 Year Apple Care"
-      className="h-7 px-2 flex-1 bg-[var(--bg-app)] border border-[var(--line)] rounded-lg text-[9px] font-bold text-[var(--ink)] focus:outline-none focus:border-[var(--brand)]"
-    />
-  </div>)}
+  <CartItemWarranty item={item} onChange={warranty => updateCartItem(item.cartId, 'warranty', warranty)} />
   </div>
   </motion.div>
   );
@@ -1141,19 +1149,7 @@ _This is a quotation, not a receipt. Prices valid until ${validUntil}._
  />
  </div>
  </div>
- {includeItemWarranty && (<div className="col-span-2 pt-2 border-t border-[var(--line)]/50 flex items-center justify-between gap-2">
-   <span className="text-[8px] font-bold text-[var(--subtle)] uppercase shrink-0 flex items-center gap-1">
-     <ShieldCheck size={11} className="text-[var(--brand)]" />
-     Warranty:
-   </span>
-   <input
-     type="text"
-     value={item.warranty ?? defaultWarranty ?? ''}
-     onChange={(e) => updateCartItem(item.cartId, 'warranty', e.target.value)}
-     placeholder="e.g. 1 Year Apple Care / 6 Months Shop Warranty"
-     className="h-8 px-2 flex-1 bg-[var(--bg-app)] border border-[var(--line)] rounded-lg text-[10px] font-bold text-[var(--ink)] focus:outline-none focus:border-[var(--brand)]"
-   />
- </div>)}
+ <CartItemWarranty item={item} onChange={warranty => updateCartItem(item.cartId, 'warranty', warranty)} />
  </div>
  </div>
  ))}
